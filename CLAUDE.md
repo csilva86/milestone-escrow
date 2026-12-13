@@ -35,4 +35,8 @@ Read and Grep call) and proven by `tests/test_guard_chain.py`. Do not weaken the
 - Tests in `test/`: unit tests per function and per error path, fuzz tests for amounts and
   deadlines, invariant tests for the money rules.
 - Before every commit: `forge fmt`, `forge build`, `forge test`, `python -m pytest tests -q`.
+- A change that moves money needs an invariant in `test/invariant/` or a reason it is covered.
+- Keep `src/` at 100% coverage; refresh `.gas-snapshot` when gas changes on purpose.
+- A Slither exclusion (`// slither-disable-next-line`) needs its reason on the line above and a
+  row in `docs/security.md`.
 - Language of code, comments and docs: English.
