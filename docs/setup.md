@@ -156,3 +156,41 @@ What M3 adds:
   outcomes splits exactly the deposit, and an access matrix: every function refuses every role
   but its own.
 - `.gitattributes`: LF line endings everywhere, so Windows checkouts stop warning about CRLF.
+
+## M4 · Security proof
+
+```powershell
+git checkout main
+git pull
+git checkout -b m4-security
+# the M4 files are already in the folder
+forge fmt --check
+forge build
+forge test
+python -m pytest tests -q
+git add -A
+git commit -m "M4: security proof - invariants, Slither, coverage gate, gas report"
+git push -u origin m4-security
+```
+
+`forge test` now takes about half a minute locally (invariants: 256 sequences of 200 calls) and
+about four minutes in CI (1,000 sequences of 300 calls).
+
+**After the merge, add the new checks to the ruleset:** Settings → Rules → Rulesets → the `main`
+ruleset → Require status checks: add `coverage` and `slither` beside `guardrails`, `contracts`
+and `secrets`.
+
+What M4 adds:
+
+- `test/invariant/`: a handler that drives the escrow with random calls, and five invariants on
+  the money rules. See [security.md](security.md).
+- CI job `coverage`: fails below 100% of lines, branches and functions for `src/` contracts.
+- CI job `slither`: static analysis; any finding fails. Accepted exclusions carry their reason in
+  the code.
+- Gas: `.gas-snapshot` holds the gas of each unit test; every CI run lists what went up or down in
+  the job summary. After a change that alters gas on purpose, refresh it with
+  `forge snapshot --no-match-contract Invariant --no-match-test testFuzz` and commit it.
+- `docs/security.md`: what is proven, how, and the known limitations.
+
+Optional, to run Slither locally: `python -m pip install slither-analyzer==0.11.6`, then
+`slither . --exclude-dependencies`.

@@ -17,12 +17,16 @@ runs = 1000
 
 [invariant]
 runs = 256
-depth = 64
+depth = 200
 fail_on_revert = false
 
 # CI: more fuzz runs, same rules.
 [profile.ci.fuzz]
 runs = 10000
+
+[profile.ci.invariant]
+runs = 1000
+depth = 300
 
 [fmt]
 line_length = 100

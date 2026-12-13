@@ -92,7 +92,7 @@ def test_no_workflow_names_mainnet():
 def test_ci_checks_out_submodules_and_runs_every_check():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     jobs = ci["jobs"]
-    assert {"guardrails", "contracts", "secrets"} <= set(jobs)
+    assert {"guardrails", "contracts", "coverage", "slither", "secrets"} <= set(jobs)
     steps = jobs["contracts"]["steps"]
     assert steps[0]["with"]["submodules"] == "recursive"
     commands = " ".join(s.get("run", "") for s in steps)
@@ -112,3 +112,27 @@ def test_hook_covers_shell_and_file_reads():
 def test_line_endings_are_lf_everywhere():
     lines = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
     assert "* text=auto eol=lf" in lines
+
+
+def test_ci_gates_coverage_and_slither():
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    coverage = " ".join(s.get("run", "") for s in ci["jobs"]["coverage"]["steps"])
+    assert "coverage_gate.py lcov.info --min 100" in coverage
+    slither = " ".join(s.get("run", "") for s in ci["jobs"]["slither"]["steps"])
+    assert "--fail-pedantic" in slither
+    for job in ("coverage", "slither"):
+        assert ci["jobs"][job]["steps"][0]["with"]["submodules"] == "recursive"
+
+
+def test_invariant_runs_are_deeper_in_ci():
+    ci = FOUNDRY["profile"]["ci"]["invariant"]
+    default = FOUNDRY["invariant"]
+    assert ci["runs"] >= default["runs"] and ci["depth"] >= default["depth"]
+
+
+def test_slither_exclusions_are_explained_where_they_apply():
+    source = (ROOT / "src" / "MilestoneEscrow.sol").read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(source):
+        if "slither-disable" in line:
+            assert source[i - 1].strip().startswith("//") and "slither" not in source[i - 1], \
+                f"line {i + 1}: every Slither exclusion needs a reason on the line above"

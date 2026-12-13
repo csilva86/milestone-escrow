@@ -145,7 +145,7 @@ contract MilestoneEscrow is ReentrancyGuard {
 
         id = nextAgreementId++;
         Agreement storage a = _agreements[id];
-        uint256 total;
+        uint256 total = 0;
         for (uint256 i; i < count; ++i) {
             if (amounts[i] == 0) revert ZeroMilestoneAmount(i);
             total += amounts[i];
@@ -241,6 +241,8 @@ contract MilestoneEscrow is ReentrancyGuard {
             revert WrongMilestoneStatus(a.current, m.status);
         }
         uint256 releasableAt = uint256(m.submittedAt) + RESPONSE_WINDOW;
+        // Windows last 24 hours or more; a block producer can shift the clock by seconds only.
+        // slither-disable-next-line timestamp
         if (block.timestamp < releasableAt) revert ResponseWindowOpen(releasableAt);
 
         _release(id, a, m, ReleaseReason.ResponseWindowExpired);
@@ -258,6 +260,8 @@ contract MilestoneEscrow is ReentrancyGuard {
             revert WrongMilestoneStatus(a.current, m.status);
         }
         uint256 closedAt = uint256(m.submittedAt) + RESPONSE_WINDOW;
+        // Windows last 24 hours or more; a block producer can shift the clock by seconds only.
+        // slither-disable-next-line timestamp
         if (block.timestamp >= closedAt) revert ResponseWindowClosed(closedAt);
 
         m.status = MilestoneStatus.Disputed;
@@ -276,6 +280,8 @@ contract MilestoneEscrow is ReentrancyGuard {
             revert WrongMilestoneStatus(a.current, m.status);
         }
         uint256 closedAt = uint256(m.disputedAt) + RULING_WINDOW;
+        // Windows last 24 hours or more; a block producer can shift the clock by seconds only.
+        // slither-disable-next-line timestamp
         if (block.timestamp >= closedAt) revert RulingWindowClosed(closedAt);
 
         emit DisputeResolved(id, a.current, payConsultant);
@@ -296,6 +302,8 @@ contract MilestoneEscrow is ReentrancyGuard {
             revert WrongMilestoneStatus(a.current, m.status);
         }
         uint256 expiresAt = uint256(m.disputedAt) + RULING_WINDOW;
+        // Windows last 24 hours or more; a block producer can shift the clock by seconds only.
+        // slither-disable-next-line timestamp
         if (block.timestamp < expiresAt) revert RulingWindowOpen(expiresAt);
 
         emit RulingWindowExpired(id, a.current);
