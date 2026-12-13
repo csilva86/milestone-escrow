@@ -1,0 +1,109 @@
+"""
+Repository rules that keep the guardrails true as the project grows.
+- Guardrail 1 (testnet only) and 3 (no transactions from the agent): no workflow broadcasts
+  outside the deploy workflow, and none names mainnet.
+- Guardrail 2 (keys out of reach): no secret file is tracked, .gitignore keeps them out,
+  tests and scripts cannot read files.
+- Reproducible bytecode: one exact compiler version, the same in foundry.toml and every pragma.
+"""
+import pathlib
+import re
+import subprocess
+import tomllib
+
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+FOUNDRY = tomllib.loads((ROOT / "foundry.toml").read_text(encoding="utf-8"))
+SOLC = FOUNDRY["profile"]["default"]["solc_version"]
+WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+DEPLOY_WORKFLOW = "deploy.yml"  # M5: the only workflow allowed to broadcast
+
+
+def tracked_files():
+    try:
+        out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+                             cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        return [ROOT / p for p in out.splitlines() if p]
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return [p for p in ROOT.rglob("*") if p.is_file() and "lib" not in p.parts
+                and ".git" not in p.parts]
+
+
+def solidity_sources():
+    return [p for p in ROOT.glob("*/**/*.sol") if p.parts[len(ROOT.parts)] in ("src", "test", "script")]
+
+
+def test_compiler_is_one_exact_version():
+    assert re.fullmatch(r"0\.8\.\d+", SOLC), f"solc_version must be exact, got {SOLC!r}"
+
+
+def test_every_pragma_matches_the_pinned_compiler():
+    for path in solidity_sources():
+        if "/lib/" in path.as_posix():
+            continue
+        pragmas = re.findall(r"pragma solidity ([^;]+);", path.read_text(encoding="utf-8"))
+        assert pragmas, f"{path.name}: no pragma"
+        assert all(p.strip() == SOLC for p in pragmas), \
+            f"{path.name}: pragma {pragmas} must be exactly {SOLC} (no ^ or ranges)"
+
+
+def test_tests_and_scripts_cannot_read_files():
+    assert FOUNDRY["profile"]["default"].get("fs_permissions") == []
+
+
+def test_no_secret_file_is_tracked():
+    secret = re.compile(r"(^|/)\.env($|\.(?!example$))|\.key$|keystore", re.IGNORECASE)
+    found = [p.relative_to(ROOT).as_posix() for p in tracked_files()
+             if secret.search(p.relative_to(ROOT).as_posix())]
+    assert not found, f"secret files would reach git: {found}"
+
+
+def test_gitignore_keeps_secrets_out():
+    lines = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    for entry in (".env", ".env.*", "!.env.example", "broadcast/"):
+        assert entry in lines, f".gitignore must list {entry}"
+
+
+def test_env_example_holds_names_only():
+    for line in (ROOT / ".env.example").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, _, value = line.partition("=")
+            assert value == "", f".env.example: {name} must have no value"
+            assert not re.search(r"private|mnemonic", name, re.IGNORECASE), \
+                f".env.example: {name}: keys never go in a file, not even by name"
+
+
+def test_only_the_deploy_workflow_may_broadcast():
+    for wf in WORKFLOWS:
+        text = wf.read_text(encoding="utf-8")
+        if wf.name == DEPLOY_WORKFLOW:
+            continue
+        for word in ("--broadcast", "--private-key", "cast send", "forge create", "secrets.DEPLOYER"):
+            assert word not in text, f"{wf.name}: {word!r} belongs only in {DEPLOY_WORKFLOW}"
+
+
+def test_no_workflow_names_mainnet():
+    for wf in WORKFLOWS:
+        text = wf.read_text(encoding="utf-8").lower()
+        assert "mainnet" not in text, f"{wf.name} names mainnet (guardrail 1)"
+
+
+def test_ci_checks_out_submodules_and_runs_every_check():
+    ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    jobs = ci["jobs"]
+    assert {"guardrails", "contracts", "secrets"} <= set(jobs)
+    steps = jobs["contracts"]["steps"]
+    assert steps[0]["with"]["submodules"] == "recursive"
+    commands = " ".join(s.get("run", "") for s in steps)
+    for check in ("forge fmt --check", "forge build", "forge test"):
+        assert check in commands
+    assert ci["permissions"] == {"contents": "read"}
+
+
+def test_hook_covers_shell_and_file_reads():
+    import json
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    [entry] = settings["hooks"]["PreToolUse"]
+    assert set(entry["matcher"].split("|")) >= {"Bash", "PowerShell", "Read", "Grep"}
+    assert entry["hooks"][0]["args"] == ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_chain.py"]

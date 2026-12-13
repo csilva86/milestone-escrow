@@ -1,0 +1,21 @@
+# Foundry
+out/
+cache/
+broadcast/
+
+# Secrets: never in git (guardrail 2)
+.env
+.env.*
+!.env.example
+*.key
+keystore*/
+
+# Python (hook tests)
+__pycache__/
+.pytest_cache/
+
+# Local
+.claude/settings.local.json
+.vscode/
+.idea/
+*.zip

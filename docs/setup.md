@@ -1,0 +1,64 @@
+# Setup
+
+Runbooks per milestone, for the consultant (Windows, PowerShell). Claude Code never runs the
+steps that touch keys or the chain.
+
+## M0 · Foundation
+
+**1. Install Foundry (once).** Download `foundry_stable_win32_amd64.zip` from
+<https://github.com/foundry-rs/foundry/releases/tag/stable>, extract `forge.exe`, `cast.exe`,
+`anvil.exe` and `chisel.exe` to a folder such as `C:\Tools\foundry`, and add that folder to your
+user `Path`. In a new terminal:
+
+```powershell
+forge --version   # 1.5 or later
+```
+
+**2. Create the repository.** On GitHub: New repository → `milestone-escrow`, public, with no
+README, .gitignore or license (they come from this repo). Then clone it next to the other projects:
+
+```powershell
+cd "C:\Users\csilv\OneDrive\Área de Trabalho\OldDKT\Página Empresa\ItensPagina\GitHub"
+git clone https://github.com/csilva86/milestone-escrow.git
+cd milestone-escrow
+```
+
+**3. Add the M0 files.** Extract the M0 zip into the clone with `Expand-Archive` (Windows
+"Extract All" adds a subfolder):
+
+```powershell
+Expand-Archive -Path "<path to>\milestone-escrow-M0.zip" -DestinationPath . -Force
+```
+
+**4. Install the dependencies (pinned tags).**
+
+```powershell
+forge install foundry-rs/forge-std@v1.18.0 OpenZeppelin/openzeppelin-contracts@v5.7.0
+```
+
+**5. Check everything locally.**
+
+```powershell
+forge fmt --check
+forge build
+forge test
+python -m pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
+`forge build` and `forge test` say "Nothing to compile" until M1 adds the contract; that is
+expected. pytest runs the hook and repository tests.
+
+**6. Commit and push.**
+
+```powershell
+git add -A
+git commit -m "M0: foundation - Foundry, guard hook and its tests, CI"
+git push -u origin main
+```
+
+On GitHub → Actions, the CI run must show three green jobs: guardrails, contracts, secrets.
+
+**7. Protect main.** Settings → Rules → Rulesets → New branch ruleset: target `main`, require a
+pull request before merging, require status checks `guardrails`, `contracts` and `secrets`.
+From M1 on, every change arrives through a pull request.

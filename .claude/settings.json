@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(forge create:*)",
+      "Bash(forge verify-contract:*)",
+      "Bash(cast send:*)",
+      "Bash(cast publish:*)",
+      "Bash(cast wallet:*)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.sepolia)",
+      "Read(~/.foundry/keystores/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Read|Grep",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_chain.py"],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
