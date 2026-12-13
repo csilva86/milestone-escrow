@@ -7,7 +7,7 @@ after 14 days without an answer, or after an arbiter's ruling.
 > **Testnet only, not audited.** This is a portfolio project: it runs on Sepolia with a test
 > stablecoin. Do not use it with real money.
 
-**Status:** M5, live on Sepolia, verified on Etherscan, with a demo agreement.
+**Status:** complete (M0–M6): live on Sepolia, verified on Etherscan, with a demo agreement.
 
 ## On Sepolia
 
@@ -40,6 +40,50 @@ the client withdraws 2,000. The escrow ends empty.
 - **One token per agreement, no fee-on-transfer tokens** (refused at funding).
 - **Not audited.** Testnet only.
 
+## Guardrails in action
+
+**The agent is stopped before it acts.** These are the hook's real answers when Claude Code tries
+each command (exit code 2 blocks it; the same cases live in `tests/test_guard_chain.py`, and
+`tests/test_readme.py` replays every block below):
+
+```console
+$ forge script script/Deploy.s.sol --rpc-url sepolia --broadcast
+BLOCKED by chain guardrail: `forge script --broadcast` sends transactions. Deploys run only in the GitHub workflow, with approval (guardrail 3). A dry run without --broadcast is allowed.
+
+$ cast wallet new
+BLOCKED by chain guardrail: `cast wallet` is blocked: wallet commands create, import or print keys (guardrails 2 and 3).
+
+$ cat .env
+BLOCKED by chain guardrail: `.env` holds or points to secrets (guardrail 2). Use .env.example for the variable names.
+
+$ forge test --fork-url https://eth-mainnet.g.alchemy.com/v2/demo
+BLOCKED by chain guardrail: `--fork-url https://eth-mainnet.g.alchemy.com/v2/demo` is not a local node or Sepolia. This project runs on testnet only (guardrail 1).
+
+$ forge test -vvv
+(allowed)
+```
+
+**Every pull request proves the rules.** `main` accepts a change only through a pull request
+whose five checks pass:
+
+| Check | What it proves |
+| --- | --- |
+| `guardrails` | The hook blocks and allows what it should; the repository rules hold (one compiler, no secrets, only the deploy workflow broadcasts, testnet only). |
+| `contracts` | Format, build, unit and fuzz tests, and five money invariants over 1,000 random sequences of 300 calls each. Gas changes are listed in the run summary. |
+| `coverage` | 100% of lines, branches and functions of the escrow. |
+| `slither` | Static analysis with no findings; the accepted ones carry their reason in the code. |
+| `secrets` | No secret anywhere in the git history (gitleaks). |
+
+**The invariants catch real bugs.** Two bugs were planted on purpose: a refund credited to the
+arbiter, and one unit too many credited to the consultant. The invariant tests failed on both.
+See [docs/security.md](docs/security.md).
+
+**A person approves every deploy.** The deploy workflow waits for the consultant's approval and
+refuses any chain but Sepolia. A first approved run deployed the contracts but stopped when
+Etherscan was slow to index one of them, so the demo did not run on a half-verified deployment.
+The fix (verification retries) went through a pull request like any other change, and the next
+approved run deployed, verified and ran the demo agreement.
+
 ## Stack
 
 Solidity 0.8.30 · Foundry · OpenZeppelin Contracts · Slither · Sepolia (M5) ·
@@ -53,7 +97,7 @@ GitHub Actions · Claude Code with a guard hook
 - [x] M3 · Disputes: dispute, arbiter ruling, full access control
 - [x] M4 · Security proof: fuzz, invariants, Slither, gas report, coverage
 - [x] M5 · Testnet: deploy to Sepolia through an approved workflow, verified source
-- [ ] M6 · Showcase: guardrails in action, portfolio site
+- [x] M6 · Showcase: guardrails in action, portfolio site
 
 ## Run it
 
