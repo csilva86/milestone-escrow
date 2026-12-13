@@ -1,0 +1,6 @@
+{
+  "chainId": 11155111,
+  "MilestoneEscrow": "0xdf7f9d69eb909986a352584977184fa99745cd3d",
+  "MockUSDC": "0x6dfab9b33801f8883f2640a6bd6e6edbd81d75e0",
+  "commit": "b368c9a8022cd555f7fbb3ff6bd86a41ed4a3afc"
+}
