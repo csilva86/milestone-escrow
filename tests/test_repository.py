@@ -107,3 +107,8 @@ def test_hook_covers_shell_and_file_reads():
     [entry] = settings["hooks"]["PreToolUse"]
     assert set(entry["matcher"].split("|")) >= {"Bash", "PowerShell", "Read", "Grep"}
     assert entry["hooks"][0]["args"] == ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_chain.py"]
+
+
+def test_line_endings_are_lf_everywhere():
+    lines = (ROOT / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert "* text=auto eol=lf" in lines

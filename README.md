@@ -7,7 +7,7 @@ after 14 days without an answer, or after an arbiter's ruling.
 > **Testnet only, not audited.** This is a portfolio project: it runs on Sepolia with a test
 > stablecoin. Do not use it with real money.
 
-**Status:** M2, milestones (submit, approve, release after 14 days, withdraw).
+**Status:** M3, disputes (the client disputes within 14 days, the arbiter rules within 24 hours).
 
 ## Guardrails
 
@@ -19,6 +19,15 @@ after 14 days without an answer, or after an arbiter's ruling.
 | 4 | Tests prove the rules | Unit, fuzz and invariant tests in CI on every pull request |
 | 5 | A person approves | Changes reach `main` only through a merged pull request |
 
+## Known limitations
+
+- **The arbiter's default is a refund.** The arbiter has 24 hours to rule on a dispute. After
+  that, anyone can apply the default ruling, which refunds the milestone to the client. A client
+  who disputes without reason gains if the arbiter is absent; choosing an arbiter who answers
+  within a day is part of the agreement.
+- **One token per agreement, no fee-on-transfer tokens** (refused at funding).
+- **Not audited.** Testnet only.
+
 ## Stack
 
 Solidity 0.8.30 · Foundry · OpenZeppelin Contracts · Slither (M4) · Sepolia (M5) ·
@@ -29,7 +38,7 @@ GitHub Actions · Claude Code with a guard hook
 - [x] M0 · Foundation: repository, Foundry, hook and its tests, CI
 - [x] M1 · Agreement: create, accept, fund, cancel; test stablecoin
 - [x] M2 · Milestones: submit, approve, timeout release, withdraw, events
-- [ ] M3 · Disputes: dispute, arbiter ruling, full access control
+- [x] M3 · Disputes: dispute, arbiter ruling, full access control
 - [ ] M4 · Security proof: fuzz, invariants, Slither, gas report, coverage
 - [ ] M5 · Testnet: deploy to Sepolia through an approved workflow, verified source
 - [ ] M6 · Showcase: guardrails in action, portfolio site

@@ -124,3 +124,35 @@ What M2 adds:
   `heldAmount`.
 - `test/MilestoneEscrow.Milestones.t.sol`: each rule and error path, the window edge to the
   second, and a fuzz test of the whole flow that pays exactly the total, once.
+
+## M3 · Disputes
+
+```powershell
+git checkout main
+git pull
+git checkout -b m3-disputes
+# the M3 files are already in the folder
+forge fmt --check
+forge build
+forge test
+python -m pytest tests -q
+git add -A
+git commit -m "M3: disputes - dispute within the window, arbiter ruling within 24 hours, access matrix"
+git push -u origin m3-disputes
+```
+
+Open the pull request, wait for the three checks, merge, then `git checkout main` and `git pull`.
+
+What M3 adds:
+
+- `disputeMilestone` (client): only on a submitted milestone and only before its 14-day window
+  closes. A disputed milestone cannot be approved, released by timeout or followed by the next
+  submission until the arbiter rules.
+- `resolveDispute(id, payConsultant)` (arbiter, within 24 hours of the dispute): credits the
+  consultant or refunds the client. The arbiter never receives funds.
+- `refundAfterRulingWindow` (anyone, once the 24 hours pass with no ruling): applies the default
+  ruling, a refund to the client, so no agreement waits on a missing arbiter.
+- `test/MilestoneEscrow.Disputes.t.sol`: each rule, the window edge, a fuzz test that every mix of
+  outcomes splits exactly the deposit, and an access matrix: every function refuses every role
+  but its own.
+- `.gitattributes`: LF line endings everywhere, so Windows checkouts stop warning about CRLF.

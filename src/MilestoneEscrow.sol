@@ -12,6 +12,10 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 ///      and the contract is not upgradeable.
 ///      M1: create, accept, fund, cancel. M2: milestones in order - submit, approve, release
 ///      after the response window, and pull payments (each party withdraws its own balance).
+///      M3: disputes - the client disputes a submitted milestone within the response window, and
+///      the arbiter rules within 24 hours: pay the consultant or refund the client. If the arbiter
+///      misses the deadline, anyone can trigger the default: the client is refunded. The arbiter
+///      never holds funds.
 contract MilestoneEscrow is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -27,18 +31,22 @@ contract MilestoneEscrow is ReentrancyGuard {
     enum MilestoneStatus {
         Pending,
         Submitted,
-        Released
+        Released,
+        Disputed,
+        Refunded
     }
 
     enum ReleaseReason {
         Approved,
-        ResponseWindowExpired
+        ResponseWindowExpired,
+        ArbiterRuling
     }
 
     struct Milestone {
         uint256 amount;
         MilestoneStatus status;
         uint64 submittedAt;
+        uint64 disputedAt;
     }
 
     struct Agreement {
@@ -58,6 +66,10 @@ contract MilestoneEscrow is ReentrancyGuard {
     /// @notice How long the client has to answer a submitted milestone. After it, the consultant
     ///         may release the milestone alone.
     uint256 public constant RESPONSE_WINDOW = 14 days;
+
+    /// @notice How long the arbiter has to rule on a disputed milestone. After it, anyone may
+    ///         apply the default ruling: the milestone is refunded to the client.
+    uint256 public constant RULING_WINDOW = 24 hours;
 
     /// @notice Id the next agreement will get. Ids start at 1, so 0 never names an agreement.
     uint256 public nextAgreementId = 1;
@@ -84,6 +96,10 @@ contract MilestoneEscrow is ReentrancyGuard {
     event MilestoneReleased(
         uint256 indexed id, uint256 indexed index, uint256 amount, ReleaseReason reason
     );
+    event MilestoneDisputed(uint256 indexed id, uint256 indexed index, uint256 ruleBy);
+    event MilestoneRefunded(uint256 indexed id, uint256 indexed index, uint256 amount);
+    event DisputeResolved(uint256 indexed id, uint256 indexed index, bool paidConsultant);
+    event RulingWindowExpired(uint256 indexed id, uint256 indexed index);
     event Withdrawn(address indexed account, address indexed token, uint256 amount);
 
     error ZeroAddress();
@@ -92,9 +108,13 @@ contract MilestoneEscrow is ReentrancyGuard {
     error ZeroMilestoneAmount(uint256 index);
     error NotClient();
     error NotConsultant();
+    error NotArbiter();
     error WrongStatus(Status current);
     error WrongMilestoneStatus(uint256 index, MilestoneStatus current);
     error ResponseWindowOpen(uint256 releasableAt);
+    error ResponseWindowClosed(uint256 closedAt);
+    error RulingWindowOpen(uint256 expiresAt);
+    error RulingWindowClosed(uint256 closedAt);
     error TransferAmountMismatch(uint256 expected, uint256 received);
     error NothingToWithdraw();
 
@@ -129,7 +149,7 @@ contract MilestoneEscrow is ReentrancyGuard {
         for (uint256 i; i < count; ++i) {
             if (amounts[i] == 0) revert ZeroMilestoneAmount(i);
             total += amounts[i];
-            a.milestones.push(Milestone(amounts[i], MilestoneStatus.Pending, 0));
+            a.milestones.push(Milestone(amounts[i], MilestoneStatus.Pending, 0, 0));
         }
         a.client = msg.sender;
         a.consultant = consultant;
@@ -226,6 +246,62 @@ contract MilestoneEscrow is ReentrancyGuard {
         _release(id, a, m, ReleaseReason.ResponseWindowExpired);
     }
 
+    // ---------------------------------------------------------------- disputes (M3)
+
+    /// @notice The client disputes the submitted milestone. Only within the response window:
+    ///         after it, the consultant's right to release the milestone stands.
+    function disputeMilestone(uint256 id) external {
+        Agreement storage a = _agreements[id];
+        if (msg.sender != a.client) revert NotClient();
+        Milestone storage m = _currentMilestone(a);
+        if (m.status != MilestoneStatus.Submitted) {
+            revert WrongMilestoneStatus(a.current, m.status);
+        }
+        uint256 closedAt = uint256(m.submittedAt) + RESPONSE_WINDOW;
+        if (block.timestamp >= closedAt) revert ResponseWindowClosed(closedAt);
+
+        m.status = MilestoneStatus.Disputed;
+        m.disputedAt = uint64(block.timestamp);
+        emit MilestoneDisputed(id, a.current, block.timestamp + RULING_WINDOW);
+    }
+
+    /// @notice The arbiter rules on the disputed milestone, within 24 hours of the dispute: pay
+    ///         the consultant, or refund the client. Either way the money is credited to that
+    ///         party, never to the arbiter.
+    function resolveDispute(uint256 id, bool payConsultant) external {
+        Agreement storage a = _agreements[id];
+        if (msg.sender != a.arbiter) revert NotArbiter();
+        Milestone storage m = _currentMilestone(a);
+        if (m.status != MilestoneStatus.Disputed) {
+            revert WrongMilestoneStatus(a.current, m.status);
+        }
+        uint256 closedAt = uint256(m.disputedAt) + RULING_WINDOW;
+        if (block.timestamp >= closedAt) revert RulingWindowClosed(closedAt);
+
+        emit DisputeResolved(id, a.current, payConsultant);
+        if (payConsultant) {
+            _release(id, a, m, ReleaseReason.ArbiterRuling);
+        } else {
+            _refund(id, a, m);
+        }
+    }
+
+    /// @notice Applies the default ruling once the arbiter has missed the 24-hour deadline: the
+    ///         disputed milestone is refunded to the client. Anyone may call it, so the agreement
+    ///         never waits on a missing arbiter.
+    function refundAfterRulingWindow(uint256 id) external {
+        Agreement storage a = _agreements[id];
+        Milestone storage m = _currentMilestone(a);
+        if (m.status != MilestoneStatus.Disputed) {
+            revert WrongMilestoneStatus(a.current, m.status);
+        }
+        uint256 expiresAt = uint256(m.disputedAt) + RULING_WINDOW;
+        if (block.timestamp < expiresAt) revert RulingWindowOpen(expiresAt);
+
+        emit RulingWindowExpired(id, a.current);
+        _refund(id, a, m);
+    }
+
     /// @notice Sends the caller everything released to them in `token`.
     function withdraw(IERC20 token) external nonReentrant {
         uint256 amount = withdrawable[token][msg.sender];
@@ -280,7 +356,18 @@ contract MilestoneEscrow is ReentrancyGuard {
         return (m.amount, m.status, m.submittedAt);
     }
 
-    /// @notice Money of this agreement still held in escrow (deposited, not yet released).
+    /// @notice When a milestone was disputed (0 if never) and the arbiter's deadline to rule.
+    function getDispute(uint256 id, uint256 index)
+        external
+        view
+        returns (uint64 disputedAt, uint256 ruleBy)
+    {
+        disputedAt = _agreements[id].milestones[index].disputedAt;
+        ruleBy = disputedAt == 0 ? 0 : uint256(disputedAt) + RULING_WINDOW;
+    }
+
+    /// @notice Money of this agreement still held in escrow (deposited, not yet released or
+    ///         refunded).
     function heldAmount(uint256 id) external view returns (uint256 held) {
         Agreement storage a = _agreements[id];
         if (a.status != Status.Funded) return 0;
@@ -296,17 +383,27 @@ contract MilestoneEscrow is ReentrancyGuard {
         return a.milestones[a.current];
     }
 
-    /// @dev Credits the consultant (pull payment), moves to the next milestone and completes the
-    ///      agreement after the last one. Moves no tokens.
+    /// @dev Credits the consultant (pull payment) and moves on. Moves no tokens.
     function _release(uint256 id, Agreement storage a, Milestone storage m, ReleaseReason reason)
         private
     {
         m.status = MilestoneStatus.Released;
-        uint256 index = a.current;
-        a.current = index + 1;
         withdrawable[a.token][a.consultant] += m.amount;
-        emit MilestoneReleased(id, index, m.amount, reason);
+        emit MilestoneReleased(id, a.current, m.amount, reason);
+        _advance(id, a);
+    }
 
+    /// @dev Credits the client (pull payment) and moves on. Moves no tokens.
+    function _refund(uint256 id, Agreement storage a, Milestone storage m) private {
+        m.status = MilestoneStatus.Refunded;
+        withdrawable[a.token][a.client] += m.amount;
+        emit MilestoneRefunded(id, a.current, m.amount);
+        _advance(id, a);
+    }
+
+    /// @dev Moves to the next milestone; after the last one, the agreement is completed.
+    function _advance(uint256 id, Agreement storage a) private {
+        a.current += 1;
         if (a.current == a.milestones.length) {
             a.status = Status.Completed;
             emit AgreementCompleted(id);
