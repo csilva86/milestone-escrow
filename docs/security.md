@@ -55,6 +55,15 @@ Excluded findings, each marked in the code with its reason on the line above:
 - **Fixed roles per agreement**, set at creation and never changed.
 - **Exact compiler version** (0.8.30) with built-in overflow checks.
 
+## Deployment
+
+- Only `.github/workflows/deploy.yml` broadcasts, by hand, from `main`, after the consultant's
+  approval in the `sepolia` environment. Repository tests keep it that way.
+- Two chain checks: the workflow refuses an RPC that is not chain 11155111, and both scripts revert
+  on any chain but Sepolia or a local node.
+- The deployer is a test-only wallet whose key lives only in the environment's secrets. It owns
+  nothing in the escrow: the contract has no owner.
+
 ## Known limitations
 
 - **The arbiter's default is a refund.** If the arbiter misses the 24-hour deadline, anyone can

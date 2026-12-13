@@ -7,7 +7,7 @@ after 14 days without an answer, or after an arbiter's ruling.
 > **Testnet only, not audited.** This is a portfolio project: it runs on Sepolia with a test
 > stablecoin. Do not use it with real money.
 
-**Status:** M4, security proof (invariants, Slither, 100% coverage, gas report).
+**Status:** M5, testnet (deploy to Sepolia through an approved workflow, with a demo agreement).
 
 ## Guardrails
 
@@ -15,7 +15,7 @@ after 14 days without an answer, or after an arbiter's ruling.
 | --- | --- | --- |
 | 1 | Testnet only | Claude Code hook; no workflow names mainnet (tested) |
 | 2 | Keys stay out of reach | Hook and deny list; `.gitignore`; gitleaks in CI; `fs_permissions = []` |
-| 3 | No transactions from the agent | Hook blocks broadcast, deploy, verify and wallet commands |
+| 3 | No transactions from the agent | Hook blocks broadcast, deploy, verify and wallet commands; only the deploy workflow broadcasts, by hand, from `main`, after approval (tested) |
 | 4 | Tests prove the rules | Unit, fuzz and invariant tests, 100% coverage gate and Slither in CI on every pull request ([security report](docs/security.md)) |
 | 5 | A person approves | Changes reach `main` only through a merged pull request |
 

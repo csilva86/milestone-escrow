@@ -1,0 +1,107 @@
+# Deploy to Sepolia - the only workflow allowed to broadcast (guardrail 3).
+# - Runs only by hand (Actions -> Deploy to Sepolia -> Run workflow), only from main.
+# - Runs in the "sepolia" environment: the consultant approves before any step starts, and the
+#   environment holds the secrets (a test-only wallet, the RPC URL, the Etherscan key).
+# - Refuses any chain but Sepolia, twice: here (cast chain-id) and in the scripts themselves.
+# - Tests run again before anything is sent. Every contract is verified on Etherscan.
+name: Deploy to Sepolia
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_demo:
+        description: "After the deploy, run the demo agreement (about 15 transactions)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sepolia
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: sepolia
+    env:
+      SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+      ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Tests pass first
+        run: forge test
+
+      - name: Refuse any chain but Sepolia (guardrail 1)
+        run: |
+          chain=$(cast chain-id --rpc-url "$SEPOLIA_RPC_URL")
+          if [ "$chain" != "11155111" ]; then
+            echo "::error::The RPC answers chain $chain, not Sepolia (11155111). Nothing was sent."
+            exit 1
+          fi
+
+      - name: Deploy the escrow and the test stablecoin, and verify them
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+        run: >-
+          forge script script/Deploy.s.sol
+          --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY"
+          --broadcast --verify --slow
+
+      - name: Read the deployed addresses
+        id: addresses
+        run: |
+          f=broadcast/Deploy.s.sol/11155111/run-latest.json
+          escrow=$(jq -r '.transactions[] | select(.contractName=="MilestoneEscrow") | .contractAddress' "$f")
+          usdc=$(jq -r '.transactions[] | select(.contractName=="MockUSDC") | .contractAddress' "$f")
+          echo "escrow=$escrow" >> "$GITHUB_OUTPUT"
+          echo "usdc=$usdc" >> "$GITHUB_OUTPUT"
+
+      - name: Run the demo agreement
+        if: inputs.run_demo
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+          ESCROW_ADDRESS: ${{ steps.addresses.outputs.escrow }}
+          USDC_ADDRESS: ${{ steps.addresses.outputs.usdc }}
+        run: >-
+          forge script script/Demo.s.sol
+          --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY"
+          --broadcast --verify --slow
+
+      - name: Summary
+        env:
+          ESCROW: ${{ steps.addresses.outputs.escrow }}
+          USDC: ${{ steps.addresses.outputs.usdc }}
+          RAN_DEMO: ${{ inputs.run_demo }}
+        run: |
+          {
+            echo "### Deployed to Sepolia"
+            echo "| Contract | Address |"
+            echo "| --- | --- |"
+            echo "| MilestoneEscrow | [$ESCROW](https://sepolia.etherscan.io/address/$ESCROW#code) |"
+            echo "| MockUSDC (test, no value) | [$USDC](https://sepolia.etherscan.io/address/$USDC#code) |"
+            if [ "$RAN_DEMO" = "true" ]; then
+              echo ""
+              echo "Demo agreement: every transaction is on the escrow's page on Etherscan."
+            fi
+            echo ""
+            echo "For deployments/sepolia.json:"
+            echo '```json'
+            jq -n --arg escrow "$ESCROW" --arg usdc "$USDC" --arg commit "$GITHUB_SHA" \
+              '{chainId: 11155111, MilestoneEscrow: $escrow, MockUSDC: $usdc, commit: $commit}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # broadcast/ holds the public transactions only; cache/ (RPC URL) is never uploaded.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sepolia-broadcast
+          path: broadcast/
