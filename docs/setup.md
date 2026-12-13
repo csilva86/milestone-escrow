@@ -194,3 +194,68 @@ What M4 adds:
 
 Optional, to run Slither locally: `python -m pip install slither-analyzer==0.11.6`, then
 `slither . --exclude-dependencies`.
+
+## M5 · Testnet (Sepolia)
+
+The deploy workflow must be on `main` before it can run, so merge M5 first:
+
+```powershell
+git checkout main
+git pull
+git checkout -b m5-testnet
+# the M5 files are already in the folder
+forge fmt --check
+forge build
+forge test
+python -m pytest tests -q
+git add -A
+git commit -m "M5: testnet - deploy workflow with approval, deploy and demo scripts"
+git push -u origin m5-testnet
+```
+
+Open the pull request, wait for the five checks, merge, then `git checkout main` and `git pull`.
+
+Then prepare the deploy. **Claude Code never does these steps** (guardrails 2 and 3).
+
+**1. A wallet for testing only.** In your own terminal:
+
+```powershell
+cast wallet new
+```
+
+Keep the address and the private key in your password manager. Never put the key in a file in
+this folder, and never use this wallet for anything with real value.
+
+**2. Sepolia ETH for that address.** About 0.05 Sepolia ETH covers the deploy and the demo. A
+faucet that needs only a Google sign-in: Google Cloud Web3 faucet (Ethereum Sepolia). Most others
+ask for a mainnet balance on the same address.
+
+**3. An RPC URL** for Sepolia, for example `https://ethereum-sepolia-rpc.publicnode.com`, or one
+from Alchemy or Infura.
+
+**4. An Etherscan API key:** etherscan.io → sign in → API Keys → Add. One key works for Sepolia.
+
+**5. The `sepolia` environment.** GitHub → the repository → Settings → Environments → New
+environment `sepolia`:
+
+- Required reviewers: yourself (leave "Prevent self-review" unchecked).
+- Deployment branches and tags: Selected branches → `main`.
+- Environment secrets: `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` (the test wallet's key, with
+  `0x`), `ETHERSCAN_API_KEY`. Paste each value with no quotes and no trailing space.
+
+**6. Run it.** Actions → Deploy to Sepolia → Run workflow (branch `main`, demo checked) → the run
+waits for your approval → Review deployments → Approve. The job summary lists the two addresses
+with Etherscan links, and the JSON for `deployments/sepolia.json`.
+
+What M5 adds:
+
+- `.github/workflows/deploy.yml`: the only workflow that broadcasts. By hand, from `main`, in the
+  `sepolia` environment with approval; tests run first; the chain must answer 11155111; every
+  contract is verified on Etherscan; the key reaches only the two steps that broadcast.
+- `script/Deploy.s.sol`: deploys `MilestoneEscrow` and `MockUSDC`. Reverts on any chain but
+  Sepolia or a local node.
+- `script/Demo.s.sol` and `script/DemoActor.sol`: one whole agreement on Sepolia (create, accept,
+  fund, approve milestone 1, dispute milestone 2, arbiter refunds, both withdraw). Three small
+  contract wallets play client, consultant and arbiter, so one test key runs it.
+- `test/Scripts.t.sol` and new repository tests: the scripts work and refuse other chains; the
+  workflow keeps its rules.

@@ -136,3 +136,62 @@ def test_slither_exclusions_are_explained_where_they_apply():
         if "slither-disable" in line:
             assert source[i - 1].strip().startswith("//") and "slither" not in source[i - 1], \
                 f"line {i + 1}: every Slither exclusion needs a reason on the line above"
+
+
+# ---------------------------------------------------------------- M5: the deploy workflow
+
+
+def _deploy():
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / DEPLOY_WORKFLOW).read_text(encoding="utf-8"))
+    # PyYAML reads the key `on` as the boolean True.
+    return wf, wf.get("on", wf.get(True))
+
+
+def test_deploy_runs_only_by_hand_from_main():
+    wf, trigger = _deploy()
+    assert set(trigger) == {"workflow_dispatch"}, "deploys never start on push or pull request"
+    assert wf["jobs"]["deploy"]["if"] == "github.ref == 'refs/heads/main'"
+    assert wf["permissions"] == {"contents": "read"}
+
+
+def test_deploy_waits_for_approval_in_the_sepolia_environment():
+    wf, _ = _deploy()
+    assert wf["jobs"]["deploy"]["environment"] == "sepolia"
+
+
+def test_deploy_checks_the_chain_and_runs_tests_before_broadcasting():
+    wf, _ = _deploy()
+    runs = [s.get("run", "") for s in wf["jobs"]["deploy"]["steps"]]
+    first_broadcast = next(i for i, r in enumerate(runs) if "--broadcast" in r)
+    before = " ".join(runs[:first_broadcast])
+    assert "forge test" in before
+    assert "cast chain-id" in before and "11155111" in before
+
+
+def test_every_broadcast_verifies_its_contracts():
+    wf, _ = _deploy()
+    for step in wf["jobs"]["deploy"]["steps"]:
+        if "--broadcast" in step.get("run", ""):
+            assert "--verify" in step["run"]
+
+
+def test_the_key_reaches_only_the_steps_that_broadcast():
+    wf, _ = _deploy()
+    job = wf["jobs"]["deploy"]
+    assert "DEPLOYER_PRIVATE_KEY" not in (job.get("env") or {})
+    for step in job["steps"]:
+        has_key = "DEPLOYER_PRIVATE_KEY" in (step.get("env") or {})
+        assert has_key == ("--broadcast" in step.get("run", "")), step.get("name")
+
+
+def test_deploy_never_uploads_the_cache():
+    wf, _ = _deploy()
+    for step in wf["jobs"]["deploy"]["steps"]:
+        if "upload-artifact" in step.get("uses", ""):
+            assert step["with"]["path"].strip() == "broadcast/"
+
+
+def test_scripts_refuse_any_chain_but_sepolia_or_local():
+    for name in ("Deploy.s.sol", "Demo.s.sol"):
+        text = (ROOT / "script" / name).read_text(encoding="utf-8")
+        assert "11_155_111" in text and "31_337" in text and "revert WrongChain" in text, name
