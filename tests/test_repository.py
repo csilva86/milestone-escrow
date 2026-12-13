@@ -197,3 +197,14 @@ def test_scripts_refuse_any_chain_but_sepolia_or_local():
     for name in ("Deploy.s.sol", "Demo.s.sol"):
         text = (ROOT / "script" / name).read_text(encoding="utf-8")
         assert "11_155_111" in text and "31_337" in text and "revert WrongChain" in text, name
+
+
+def test_recorded_deployment_is_on_sepolia_and_linked_from_the_readme():
+    import json
+    dep = json.loads((ROOT / "deployments" / "sepolia.json").read_text(encoding="utf-8"))
+    assert dep["chainId"] == 11155111
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for name in ("MilestoneEscrow", "MockUSDC"):
+        assert re.fullmatch(r"0x[0-9a-f]{40}", dep[name]), name
+        assert f"https://sepolia.etherscan.io/address/{dep[name]}" in readme, name
+    assert re.fullmatch(r"[0-9a-f]{40}", dep["commit"])
