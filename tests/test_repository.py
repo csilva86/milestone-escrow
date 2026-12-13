@@ -173,6 +173,8 @@ def test_every_broadcast_verifies_its_contracts():
     for step in wf["jobs"]["deploy"]["steps"]:
         if "--broadcast" in step.get("run", ""):
             assert "--verify" in step["run"]
+            # Etherscan can take minutes to index a new contract: retry for about 5 minutes.
+            assert "--retries 15 --delay 20" in step["run"]
 
 
 def test_the_key_reaches_only_the_steps_that_broadcast():
