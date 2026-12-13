@@ -7,7 +7,7 @@ after 14 days without an answer, or after an arbiter's ruling.
 > **Testnet only, not audited.** This is a portfolio project: it runs on Sepolia with a test
 > stablecoin. Do not use it with real money.
 
-**Status:** M1, agreement (create, accept, fund, cancel).
+**Status:** M2, milestones (submit, approve, release after 14 days, withdraw).
 
 ## Guardrails
 
@@ -28,7 +28,7 @@ GitHub Actions · Claude Code with a guard hook
 
 - [x] M0 · Foundation: repository, Foundry, hook and its tests, CI
 - [x] M1 · Agreement: create, accept, fund, cancel; test stablecoin
-- [ ] M2 · Milestones: submit, approve, timeout release, withdraw, events
+- [x] M2 · Milestones: submit, approve, timeout release, withdraw, events
 - [ ] M3 · Disputes: dispute, arbiter ruling, full access control
 - [ ] M4 · Security proof: fuzz, invariants, Slither, gas report, coverage
 - [ ] M5 · Testnet: deploy to Sepolia through an approved workflow, verified source

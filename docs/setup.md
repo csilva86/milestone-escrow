@@ -94,3 +94,33 @@ What M1 adds:
 - `src/test/MockUSDC.sol`: a test stablecoin with 6 decimals that anyone can mint (no value).
 - `test/MilestoneEscrow.Agreement.t.sol`: a unit test per rule and per error path, plus a fuzz
   test of the total; `test/mocks/FeeOnTransferToken.sol` proves fee-taking tokens are refused.
+
+## M2 · Milestones
+
+```powershell
+git checkout main
+git pull
+git checkout -b m2-milestones
+# the M2 files are already in the folder
+forge fmt --check
+forge build
+forge test
+python -m pytest tests -q
+git add -A
+git commit -m "M2: milestones - submit, approve, release after the response window, withdraw"
+git push -u origin m2-milestones
+```
+
+Open the pull request, wait for the three checks, merge, then `git checkout main` and `git pull`.
+
+What M2 adds:
+
+- `submitMilestone` (consultant), `approveMilestone` (client) and `claimAfterTimeout`
+  (consultant, 14 days after a submission with no answer). Milestones go in order: only the
+  first one not yet released is in play.
+- Pull payments: a release credits `withdrawable[token][consultant]`; `withdraw(token)` sends it.
+  No release moves tokens by itself.
+- The last release completes the agreement. Views: `currentMilestone`, `getMilestone`,
+  `heldAmount`.
+- `test/MilestoneEscrow.Milestones.t.sol`: each rule and error path, the window edge to the
+  second, and a fuzz test of the whole flow that pays exactly the total, once.
