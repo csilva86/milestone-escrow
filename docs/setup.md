@@ -62,3 +62,35 @@ On GitHub → Actions, the CI run must show three green jobs: guardrails, contra
 **7. Protect main.** Settings → Rules → Rulesets → New branch ruleset: target `main`, require a
 pull request before merging, require status checks `guardrails`, `contracts` and `secrets`.
 From M1 on, every change arrives through a pull request.
+
+## M1 · Agreement
+
+From here on, every milestone arrives through a pull request.
+
+```powershell
+git checkout -b m1-agreement
+# the M1 files are already in the folder
+forge fmt --check
+forge build
+forge test
+python -m pytest tests -q
+git add -A
+git commit -m "M1: agreement - create, accept, fund, cancel; test stablecoin"
+git push -u origin m1-agreement
+```
+
+On GitHub, open the pull request, wait for the three checks (guardrails, contracts, secrets),
+then merge it and update your local main:
+
+```powershell
+git checkout main
+git pull
+```
+
+What M1 adds:
+
+- `src/MilestoneEscrow.sol`: `createAgreement`, `accept`, `fund`, `cancel`, and the views
+  `getAgreement` and `milestoneAmounts`.
+- `src/test/MockUSDC.sol`: a test stablecoin with 6 decimals that anyone can mint (no value).
+- `test/MilestoneEscrow.Agreement.t.sol`: a unit test per rule and per error path, plus a fuzz
+  test of the total; `test/mocks/FeeOnTransferToken.sol` proves fee-taking tokens are refused.
