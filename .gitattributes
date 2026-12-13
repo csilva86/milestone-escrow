@@ -1,0 +1,2 @@
+# Keep LF everywhere: the bytes on GitHub and in CI match what was tested.
+* text=auto eol=lf
