@@ -3,7 +3,8 @@
 # - Runs in the "sepolia" environment: the consultant approves before any step starts, and the
 #   environment holds the secrets (a test-only wallet, the RPC URL, the Etherscan key).
 # - Refuses any chain but Sepolia, twice: here (cast chain-id) and in the scripts themselves.
-# - Tests run again before anything is sent. Every contract is verified on Etherscan.
+# - Tests run again before anything is sent. Every contract is verified on Etherscan; the
+#   explorer can take minutes to index a new contract, so verification retries for about 5 minutes.
 name: Deploy to Sepolia
 
 on:
@@ -54,7 +55,7 @@ jobs:
         run: >-
           forge script script/Deploy.s.sol
           --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY"
-          --broadcast --verify --slow
+          --broadcast --verify --slow --retries 15 --delay 20
 
       - name: Read the deployed addresses
         id: addresses
@@ -74,7 +75,7 @@ jobs:
         run: >-
           forge script script/Demo.s.sol
           --rpc-url "$SEPOLIA_RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY"
-          --broadcast --verify --slow
+          --broadcast --verify --slow --retries 15 --delay 20
 
       - name: Summary
         env:
